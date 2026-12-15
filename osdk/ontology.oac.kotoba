@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-marketplace-onboarding
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.marketplaceselleronboarding.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-marketplace-onboarding")
+  (:iri-base "https://itonami.cloud/ns/marketplace-seller-onboarding#")
+
+  (class :marketplace-seller-onboarding/SellerApplication
+    (:extends [:kotoba/Resource])
+    (:implements [:marketplace-seller-onboarding/DomainGovernedArtifact])
+    (:primary-key :marketplace-seller-onboarding/entityId)
+    (:required [:marketplace-seller-onboarding/entityId :marketplace-seller-onboarding/sellerName :marketplace-seller-onboarding/jurisdictionCode :marketplace-seller-onboarding/submittedAt :marketplace-seller-onboarding/status :marketplace-seller-onboarding/isFederated])
+    (:invariant "An application must traverse every phase in order; no phase may be skipped and no application may exit to a terminal state without passing t")
+    (:meaning "governor"))
+
+  (class :marketplace-seller-onboarding/EkycEvidenceRequest
+    (:extends [:kotoba/Resource])
+    (:implements [:marketplace-seller-onboarding/DomainGovernedArtifact])
+    (:primary-key :marketplace-seller-onboarding/entityId)
+    (:required [:marketplace-seller-onboarding/entityId :marketplace-seller-onboarding/documentType :marketplace-seller-onboarding/requestedAt :marketplace-seller-onboarding/fulfilledAt :marketplace-seller-onboarding/isFulfilled])
+    (:invariant "No SellerCredentialDraft may transition to isApproved=true without a recorded signerKeyId; automated approval is forbidden.")
+    (:meaning "governor"))
+
+  (class :marketplace-seller-onboarding/AmlScreeningResult
+    (:extends [:kotoba/Resource])
+    (:implements [:marketplace-seller-onboarding/DomainGovernedArtifact])
+    (:primary-key :marketplace-seller-onboarding/entityId)
+    (:required [:marketplace-seller-onboarding/entityId :marketplace-seller-onboarding/screeningEngine :marketplace-seller-onboarding/riskScore :marketplace-seller-onboarding/screenedAt :marketplace-seller-onboarding/isAdverseMatch])
+    (:invariant "AmlScreeningResult may not be recorded for an application until every linked EkycEvidenceRequest has isFulfilled=true.")
+    (:meaning "invariant"))
+
+  (class :marketplace-seller-onboarding/IdentityConcernFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:marketplace-seller-onboarding/DomainGovernedArtifact])
+    (:primary-key :marketplace-seller-onboarding/entityId)
+    (:required [:marketplace-seller-onboarding/entityId :marketplace-seller-onboarding/concernType :marketplace-seller-onboarding/raisedAt :marketplace-seller-onboarding/isResolved :marketplace-seller-onboarding/severity])
+    (:invariant "A SellerCredentialDraft cannot be created while any unresolved IdentityConcernFlag with severity >= 4 is linked to the application.")
+    (:meaning "invariant"))
+
+  (class :marketplace-seller-onboarding/SellerCredentialDraft
+    (:extends [:kotoba/Resource])
+    (:implements [:marketplace-seller-onboarding/DomainGovernedArtifact])
+    (:primary-key :marketplace-seller-onboarding/entityId)
+    (:required [:marketplace-seller-onboarding/entityId :marketplace-seller-onboarding/credentialType :marketplace-seller-onboarding/draftedAt :marketplace-seller-onboarding/approvedAt :marketplace-seller-onboarding/isApproved :marketplace-seller-onboarding/signerKeyId])
+    (:invariant "All seller identity data must reside within the operator's kotobase ref; no record may be exported to an external onboarding service.")
+    (:meaning "governor"))
+
+  (class :marketplace-seller-onboarding/OnboardingPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:marketplace-seller-onboarding/DomainGovernedArtifact])
+    (:primary-key :marketplace-seller-onboarding/entityId)
+    (:required [:marketplace-seller-onboarding/entityId :marketplace-seller-onboarding/phaseName :marketplace-seller-onboarding/enteredAt :marketplace-seller-onboarding/exitedAt :marketplace-seller-onboarding/isCurrent])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A named phase in the seller-onboarding StateGraph, mirroring the phase.cljk module's phase transitions."))
+
+  (relation :marketplace-seller-onboarding/hasEvidenceRequest
+    (:from :marketplace-seller-onboarding/SellerApplication)
+    (:to :marketplace-seller-onboarding/EkycEvidenceRequest)
+    (:foreign-key :marketplace-seller-onboarding/entityId))
+
+  (relation :marketplace-seller-onboarding/hasScreeningResult
+    (:from :marketplace-seller-onboarding/SellerApplication)
+    (:to :marketplace-seller-onboarding/AmlScreeningResult)
+    (:foreign-key :marketplace-seller-onboarding/entityId))
+
+  (relation :marketplace-seller-onboarding/raisedConcernFlag
+    (:from :marketplace-seller-onboarding/AmlScreeningResult)
+    (:to :marketplace-seller-onboarding/IdentityConcernFlag)
+    (:foreign-key :marketplace-seller-onboarding/entityId))
+
+  (relation :marketplace-seller-onboarding/producesCredentialDraft
+    (:from :marketplace-seller-onboarding/SellerApplication)
+    (:to :marketplace-seller-onboarding/SellerCredentialDraft)
+    (:foreign-key :marketplace-seller-onboarding/entityId))
+
+  (relation :marketplace-seller-onboarding/tracksPhase
+    (:from :marketplace-seller-onboarding/SellerApplication)
+    (:to :marketplace-seller-onboarding/OnboardingPhase)
+    (:foreign-key :marketplace-seller-onboarding/entityId))
+
+  (action :marketplace-seller-onboarding/submit-seller-application
+    (:target :marketplace-seller-onboarding/SellerApplication)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new seller application record and transitions it into the intake phase."))
+
+  (action :marketplace-seller-onboarding/request-ekyc-evidence
+    (:target :marketplace-seller-onboarding/EkycEvidenceRequest)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates an evidence request linked to the seller's application, specifying the document type needed."))
+
+  (action :marketplace-seller-onboarding/record-aml-screening
+    (:target :marketplace-seller-onboarding/AmlScreeningResult)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records the outcome of an AML screening run against the seller, including risk score and adverse-match status."))
+
+  (action :marketplace-seller-onboarding/raise-identity-concern
+    (:target :marketplace-seller-onboarding/IdentityConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Flags an identity concern on a seller application when evidence quality or screening results warrant human review."))
+
+  (action :marketplace-seller-onboarding/draft-seller-credential
+    (:target :marketplace-seller-onboarding/SellerCredentialDraft)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a draft credential for human approval once all evidence and screening checks are satisfied."))
+
+  (action :marketplace-seller-onboarding/approve-seller-credential
+    (:target :marketplace-seller-onboarding/SellerCredentialDraft)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records human approval of a credential draft, capturing the signer's key identifier and approval timestamp."))
+
+)
